@@ -1,0 +1,7 @@
+.git
+.venv
+__pycache__
+.envrc
+secrets.env
+tests
+README.md

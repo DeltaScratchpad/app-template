@@ -1,0 +1,4 @@
+#!/bin/sh
+# Brings the database up to date with db/migrations, using dbmate. The server runs this before it starts a new version.
+export PGSSLMODE="${PGSSLMODE:-disable}" # dbmate insists on TLS otherwise
+exec dbmate --migrations-dir /app/db/migrations --no-dump-schema migrate
