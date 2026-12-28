@@ -37,5 +37,5 @@ def health():
     """The server only keeps a new version if this answers. So use everything here that the app can't do without."""
     if db:
         with db.connection(timeout=3) as connection:
-            connection.execute("SELECT 1")
+            connection.execute("SELECT FROM visits LIMIT 1")
     return {"ok": True}

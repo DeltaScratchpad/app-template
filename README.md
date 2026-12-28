@@ -12,11 +12,11 @@ Any language or framework will do, as long as the repo keeps to this:
 |---|---|
 | `Containerfile` | At the top of the repo. It builds the whole app |
 | Port 8000 | Where the app answers, with plain HTTP. The server adds HTTPS |
-| `GET /health` | Answers with status 200 when the app works, its database included, within a minute after the start. If it doesn't, the previous version comes back |
+| `GET /health` | Answers with status 200, not a redirect, when the app works, its database included, within a minute after the start. If it doesn't, the previous version comes back |
 | `migrate` | A command in the image that brings the database up to date. It runs before the new version starts, while the old one is still in use. Only for an app with a database |
 | `DATABASE_URL` | The database's address, as an environment variable. The app gets a login that can only read and change data. `migrate` gets one that can change tables |
 
-The app runs without any special rights. Files it writes are gone after the next release, so keep everything in the database.
+The app runs without any special rights, and can only write to `/tmp`. Files there are gone after a restart, so keep everything in the database.
 
 **Going back to a previous version doesn't undo changes to tables.** So make changes that the previous version can live with: add a column first, and remove the old one in a later release.
 
@@ -35,7 +35,7 @@ tests/             the tests
 
 You need [uv](https://docs.astral.sh/uv/), and Podman or Docker. For an app without a database, leave out `DATABASE_URL`.
 
-Run the tests:
+Run the tests. With `DATABASE_URL` set to a database for development that `migrate` has run on, they use it. Without it, the test that needs one is skipped:
 
 ```bash
 (
@@ -50,8 +50,8 @@ Run it the way the server does, with `DATABASE_URL` set to a database for develo
 (
   set -e
   podman build --tag app .
-  podman run --rm --env DATABASE_URL app migrate
-  podman run --rm --env DATABASE_URL --publish 8000:8000 app
+  podman run --rm --read-only --env DATABASE_URL app migrate
+  podman run --rm --read-only --env DATABASE_URL --publish 8000:8000 app
 )
 ```
 
