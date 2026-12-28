@@ -1,0 +1,23 @@
+[project]
+name = "app"
+version = "0"
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi",
+    "psycopg[binary,pool]",
+    "uvicorn",
+]
+
+[dependency-groups]
+dev = ["httpx", "pytest", "ruff"]
+
+# Leaves out packages from the last week, which is when most malicious ones are found. It's also part of uv.lock, so the
+# build refuses a uv.lock that was made with another value.
+[tool.uv]
+exclude-newer = "1 week"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 120
