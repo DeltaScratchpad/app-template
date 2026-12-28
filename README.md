@@ -13,8 +13,11 @@ Any language or framework will do, as long as the repo keeps to this:
 | `Containerfile` | At the top of the repo. It builds the whole app |
 | Port 8000 | Where the app answers, with plain HTTP. The server adds HTTPS |
 | `GET /health` | Answers with status 200, not a redirect, when the app works, its database included, within a minute after the start. If it doesn't, the previous version comes back |
-| `migrate` | A command in the image that brings the database up to date. It runs before the new version starts, while the old one is still in use. Only for an app with a database |
+| `migrate` | A command in the image (so without an `ENTRYPOINT`) that brings the database up to date. It runs before the new version starts, while the old one is still in use. An app without a database needs one that does nothing |
 | `DATABASE_URL` | The database's address, as an environment variable. The app gets a login that can only read and change data. `migrate` gets one that can change tables |
+| No `VOLUME` | Not in the image it's based on either. What's written there is gone after a restart |
+
+The server also has limits. It may set others, but these are a good start: 2 GB of memory and 30 minutes for a build, an image under 3 GB, one processor core and a few hundred MB of memory for the app, and 10 minutes for `migrate`.
 
 The app runs without any special rights, and can only write to `/tmp`. Files there are gone after a restart, so keep everything in the database.
 
@@ -23,39 +26,41 @@ The app runs without any special rights, and can only write to `/tmp`. Files the
 ## What's in it
 
 ```
-app.py             the app
-db/migrations/     changes to the tables, as plain SQL. dbmate runs each one once
-migrate            runs them
-Containerfile      builds the image
-pyproject.toml     the Python packages. uv.lock has the exact versions
-tests/             the tests
+app.py                the app
+db/migrations/        changes to the tables, as plain SQL. dbmate runs each one once
+db/example-data.sql   made-up data to work with
+migrate               runs them
+Containerfile         builds the image
+pyproject.toml        the Python packages. uv.lock has the exact versions
+tests/                the tests
 ```
 
 ## Work on it
 
-You need [uv](https://docs.astral.sh/uv/), and Podman or Docker. For an app without a database, leave out `DATABASE_URL`.
+Do this in a virtual machine or another sandbox if others, or AI tools, can write to the repo: the tests and the build run whatever is in it.
 
-Run the tests. With `DATABASE_URL` set to a database for development that `migrate` has run on, they use it. Without it, the test that needs one is skipped:
-
-```bash
-(
-  uv run ruff check .
-  uv run pytest
-)
-```
-
-Run it the way the server does, with `DATABASE_URL` set to a database for development:
+You need [uv](https://docs.astral.sh/uv/), `psql`, and Podman or Docker. Set `DATABASE_URL` to an empty database that's only for this, never to one with real data. This creates the tables, fills them with made-up data, and starts the app the way the server does:
 
 ```bash
 (
   set -e
   podman build --tag app .
   podman run --rm --read-only --env DATABASE_URL app migrate
+  psql "$DATABASE_URL" --file db/example-data.sql
   podman run --rm --read-only --env DATABASE_URL --publish 8000:8000 app
 )
 ```
 
 Then open `http://localhost:8000`.
+
+Run the tests. They write to the database, so they don't use `DATABASE_URL` by themselves:
+
+```bash
+(
+  uv run ruff check .
+  TEST_DATABASE_URL=$DATABASE_URL uv run pytest
+)
+```
 
 To change the tables, add a file to `db/migrations`. Its name starts with the date and time, such as `20260131120000_add_notes.sql`, and it has a `-- migrate:up` and a `-- migrate:down` part, like the one that's there.
 
