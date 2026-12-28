@@ -1,5 +1,10 @@
+import os
+
 import pytest
 from fastapi.testclient import TestClient
+
+if "TEST_DATABASE_URL" not in os.environ:
+    pytest.skip("Set TEST_DATABASE_URL to run DB unit tests", allow_module_level=True)
 
 from app import app
 

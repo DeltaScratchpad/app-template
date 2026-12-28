@@ -1,6 +1,6 @@
 FROM docker.io/library/python:3.14-slim
 
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /usr/local/bin/
 COPY --from=ghcr.io/amacneil/dbmate:2 /usr/local/bin/dbmate /usr/local/bin/
 
 WORKDIR /app
