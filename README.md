@@ -1,14 +1,14 @@
 # app-template
 
-Starter web app (FastAPI + Postgres + `dbmate` + `uv`) for `small`'s auto-deploy pipeline. Merging to `main` builds `Containerfile`, runs `migrate`, starts the new image, and rolls back if `GET /health` fails.
+Minimal web app starter (FastAPI + Postgres + `dbmate` + `uv`) designed for containerized, read-only root-FS deployments with automated zero-downtime migrations.
 
 ## Server Contract (any language/framework)
 - **`Containerfile`** at repo root; no `VOLUME` (not in base image either).
-- **Port `8000`** plain HTTP (Caddy terminates HTTPS).
-- **`GET /health`**: returns HTTP `200` (no redirect) within 60s when app + DB are healthy.
-- **`migrate`**: executable in image (no `ENTRYPOINT`), runs against live DB before cutover (`<app>_owner` role). Must be backwards-compatible with the previous release (expand/contract; rollbacks do not undo migrations). No-op script if no DB.
-- **`DATABASE_URL`**: injected at runtime (`<app>_app` DML-only role for the app; `<app>_owner` DDL role for `migrate`).
-- **Runtime constraints**: non-root, read-only root FS (`/tmp` is ephemeral tmpfs), ~1 CPU / few hundred MB RAM, build ≤ 2 GB RAM / 30m / 3 GB image, `migrate` ≤ 10m.
+- **Port `8000`** plain HTTP (reverse proxy terminates HTTPS).
+- **`GET /health`**: returns HTTP `200` (no redirect) when app + DB are healthy.
+- **`migrate`**: executable in image (no `ENTRYPOINT`), runs against live DB before cutover. Migrations must be backwards-compatible with the previous release (expand/contract; rollbacks do not undo migrations).
+- **`DATABASE_URL`**: injected at runtime (least-privilege DML role for the app; DDL owner role for `migrate`).
+- **Runtime constraints**: non-root (`nobody`), read-only root FS (`/tmp` is ephemeral tmpfs).
 
 ## Layout
 ```
@@ -17,25 +17,32 @@ db/migrations/      plain SQL migrations (dbmate: -- migrate:up / -- migrate:dow
 db/example-data.sql seed data for local dev
 migrate             dbmate runner (lock_timeout=5s)
 Containerfile       image build (uv + dbmate)
-.envrc              loads encrypted secrets via direnv (`use secrets`)
+compose.yml         local Postgres + app stack
+.env.example        local environment template
 tests/              unit tests (TEST_DATABASE_URL) and Playwright E2E (E2E_BASE_URL)
 ```
 
 ## Local Dev & Verification
-Run inside a dev VM/sandbox. Set `DATABASE_URL` to a dedicated dev DB (`devdb create`).
-
+Quickest way to run locally with Postgres:
 ```bash
-# Build, migrate, seed, run like production
-podman build --tag app .
-podman run --rm --read-only --env DATABASE_URL app migrate
+cp .env.example .env
+docker compose up --build
+```
+
+Or run directly against any Postgres instance (`DATABASE_URL`):
+```bash
+# Migrate & seed
+./migrate
 psql "$DATABASE_URL" --file db/example-data.sql
-podman run --rm --read-only --env DATABASE_URL --publish 8000:8000 app
+
+# Run dev server
+uv run uvicorn app:app --reload --port 8000
 
 # Lint & unit tests (never touches DATABASE_URL directly)
 uv run ruff check .
 TEST_DATABASE_URL=$DATABASE_URL uv run pytest tests/test_app.py
 
-# Browser E2E against a running server (uses preinstalled Chromium on dev VMs)
+# Browser E2E against a running server
 E2E_BASE_URL=http://127.0.0.1:8000 uv run --with playwright pytest tests/test_e2e.py
 ```
 

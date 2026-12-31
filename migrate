@@ -1,6 +1,14 @@
 #!/bin/sh
-# Brings the database up to date with db/migrations, using dbmate. The server runs this before it starts a new version.
+# Brings the database up to date with db/migrations, using dbmate.
 export PGSSLMODE="${PGSSLMODE:-disable}" # dbmate insists on TLS otherwise
-# The app is still in use. A change that can't get hold of a table soon would block everyone who comes after it.
+# Avoid blocking live traffic if a migration cannot acquire a table lock quickly.
 export PGOPTIONS="-c lock_timeout=5s"
-exec dbmate --migrations-dir /app/db/migrations --no-dump-schema migrate
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if [ -d "$SCRIPT_DIR/db/migrations" ]; then
+  MIGRATIONS_DIR="$SCRIPT_DIR/db/migrations"
+else
+  MIGRATIONS_DIR="/app/db/migrations"
+fi
+
+exec dbmate --migrations-dir "$MIGRATIONS_DIR" --no-dump-schema migrate
